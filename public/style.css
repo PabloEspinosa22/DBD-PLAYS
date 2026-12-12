@@ -1,154 +1,228 @@
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-}
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
     background-color: #080808;
-    background-image: linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.9)), url('img/fondo.png');
+    background-image: linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.6)), url('/img/bosque.png');
     background-size: cover;
     background-position: center;
     background-attachment: fixed;
-    color: #e0e0e0;
-    font-family: 'Courier New', Courier, monospace;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 100vh;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     padding: 20px;
+    min-height: 100vh;
 }
 
 .hidden { display: none !important; }
 
 /* CONTENEDORES PRINCIPALES */
 .menu-container, .game-container {
-    background-color: rgba(15, 15, 15, 0.95);
+    background-color: rgba(16, 16, 16, 0.95);
     border: 2px solid #b71c1c;
     border-radius: 10px;
     padding: 30px;
-    max-width: 800px;
-    width: 100%;
+    max-width: 1100px; /* Ampliado para que quepan holgadamente todas las categorías del DBDLE */
+    margin: 0 auto;
     text-align: center;
-    box-shadow: 0 0 35px rgba(183, 28, 28, 0.4);
+    box-shadow: 0 0 40px rgba(183, 28, 28, 0.4);
+    position: relative;
+}
+/* Espacio extra para que el botón de volver no pise los títulos */
+.game-container {
+    padding-top: 75px;
 }
 
-.main-title { color: #d32f2f; font-size: 2.5rem; margin-bottom: 20px; text-shadow: 2px 2px 4px #000; }
-#game-title { font-size: 2rem; margin-bottom: 15px; text-shadow: 2px 2px 4px #000; }
+.main-title { color: #d32f2f; font-size: 2.6rem; margin-bottom: 20px; letter-spacing: 2px; text-shadow: 2px 2px 4px #000; }
+#game-area-title { font-size: 2rem; margin-bottom: 10px; color: #fff; }
+.mode-title { text-align: center; color: #fff; margin-bottom: 25px; font-size: 1.8rem; letter-spacing: 1px; }
 
-/* Perfil */
-.player-profile { background: #111; padding: 15px; border-radius: 6px; border: 1px solid #333; margin-bottom: 20px; }
+/* Botón Mute y Volver */
+.mute-btn { position: fixed; top: 20px; right: 20px; background: #111; color: #4caf50; border: 1px solid #4caf50; padding: 10px 15px; border-radius: 5px; cursor: pointer; z-index: 2000; font-weight: bold; transition: 0.3s; }
+.mute-btn.muted { color: #d32f2f; border-color: #d32f2f; }
+.return-hub-btn { position: absolute; top: 20px; left: 20px; background: #222; color: #ffca28; border: 1px solid #ffca28; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 0.85rem; transition: 0.2s; z-index: 10; }
+.return-hub-btn:hover { background: #333; transform: scale(1.05); }
+
+/* HUB: PERFIL Y RED DE SANGRE */
+.player-profile { background: #111; padding: 15px; border-radius: 6px; border: 1px solid #333; margin-bottom: 15px; }
 .rank-text { font-size: 1.4rem; margin-bottom: 5px; font-weight: bold; }
 .bp-text { color: #ffca28; font-size: 1.1rem; font-weight: bold; }
 
-/* Ritual */
-.ritual-box { background: rgba(40, 20, 20, 0.6); border-left: 4px solid #d32f2f; padding: 12px; margin-bottom: 20px; text-align: left; }
-.ritual-box h3 { color: #d32f2f; margin-bottom: 5px; font-size: 1.1rem; }
+.ritual-box { background: rgba(40, 20, 20, 0.6); border-left: 4px solid #d32f2f; padding: 12px; margin-bottom: 15px; text-align: left; }
+.ritual-box h3 { color: #d32f2f; margin-bottom: 4px; font-size: 1.05rem; }
 #ritual-desc { color: #ccc; font-size: 0.95rem; }
 
-/* Tienda Perks */
-.perks-store { background: #161616; border: 1px solid #444; padding: 15px; border-radius: 6px; margin-bottom: 25px; }
-.perks-store h3 { color: #90caf9; font-size: 1.1rem; margin-bottom: 10px; }
+.perks-store { background: #141414; border: 1px solid #333; padding: 15px; border-radius: 6px; margin-bottom: 25px; }
+.perks-store h3 { color: #90caf9; font-size: 1.05rem; margin-bottom: 10px; }
 .perks-buttons { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.perk-btn { background: #222; color: #aaa; border: 1px solid #555; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-family: inherit; font-size: 0.85rem; transition: 0.2s; }
-.perk-btn:hover { border-color: #fff; color: #fff; }
-.perk-btn.active { background: #1565c0; color: white; border-color: #64b5f6; font-weight: bold; pointer-events: none; }
+.perk-btn-store { background: #222; color: #aaa; border: 1px solid #555; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; transition: 0.2s; }
+.perk-btn-store:hover { border-color: #fff; color: #fff; }
+.perk-btn-store.active { background: #1565c0; color: white; border-color: #64b5f6; font-weight: bold; pointer-events: none; }
 .perk-msg { margin-top: 8px; font-size: 0.85rem; color: #4caf50; min-height: 16px; }
 
-/* Botones Menú */
-.menu-subtitle { font-size: 1.2rem; margin-bottom: 15px; color: #aaa; }
-.buttons-container { display: flex; flex-direction: column; gap: 12px; }
-.mode-btn { width: 100%; padding: 14px; font-size: 1.2rem; font-family: inherit; font-weight: bold; cursor: pointer; border-radius: 6px; border: 2px solid transparent; transition: 0.2s; }
-.killer-btn { background-color: #b71c1c; color: white; }
-.killer-btn:hover { background-color: #d32f2f; transform: scale(1.02); }
-.survivor-btn { background-color: #1565c0; color: white; }
-.survivor-btn:hover { background-color: #1e88e5; transform: scale(1.02); }
-.all-btn { background-color: #4527a0; color: white; }
-.all-btn:hover { background-color: #512da8; transform: scale(1.02); }
-.archive-btn { background-color: #f57f17; color: white; }
-.archive-btn:hover { background-color: #f9a825; transform: scale(1.02); }
+/* ESTRUCTURA HUB BOTONES */
+.hub-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 15px; }
+.hub-box { background: rgba(10,10,10,0.8); border: 1px solid #2b2b2b; padding: 15px; border-radius: 6px; display: flex; flex-direction: column; gap: 10px; }
+.section-label { color: #888; font-size: 0.85rem; font-weight: bold; letter-spacing: 1px; margin-bottom: 5px; }
 
-/* Botón Mute Flotante */
-.mute-btn { position: fixed; top: 20px; right: 20px; background-color: #1a1a1a; color: #4caf50; border: 1px solid #4caf50; padding: 10px 15px; border-radius: 5px; cursor: pointer; z-index: 2000; font-weight: bold; transition: 0.3s; }
-.mute-btn.muted { color: #d32f2f; border-color: #d32f2f; }
+.mode-btn { padding: 12px; font-size: 1rem; font-weight: bold; cursor: pointer; border-radius: 4px; border: 1px solid transparent; transition: 0.2s; color: white; }
+.mode-btn:hover { transform: scale(1.02); filter: brightness(1.1); }
+.killer-btn { background-color: #b71c1c; border-color: #ff3333; }
+.survivor-btn { background-color: #1565c0; border-color: #66b2ff; }
+.all-btn { background-color: #4527a0; border-color: #b388ff; }
+.dbdle-k-btn { background-color: #800000; border-color: #d32f2f; }
+.dbdle-s-btn { background-color: #003366; border-color: #1e88e5; }
+.catalog-btn { background-color: #333; border-color: #777; color: #ffca28; }
+.roulette-btn { background-color: #311b92; border-color: #651fff; color: white; }
+.build-btn { background-color: #004d40; border-color: #00695c; color: white; }
 
-/* MODO CLÁSICO */
-.score-board { font-size: 1.1rem; margin-bottom: 10px; color: #ffca28; font-weight: bold; }
-.status { font-size: 1rem; margin-bottom: 15px; color: #aaa; }
-#mistakes-left { font-weight: bold; color: #e53935; font-size: 1.2rem; }
-.hint { font-size: 1.1rem; font-style: italic; background-color: #111; padding: 12px; border-radius: 5px; margin-bottom: 20px; border-left: 3px solid #666; }
+/* HEADER DE JUEGO (AHORCADO / DBDLE) */
+.score-board { font-size: 1.1rem; margin-bottom: 6px; color: #ffca28; font-weight: bold; }
+.status { font-size: 0.95rem; margin-bottom: 20px; color: #aaa; }
+#mistakes-left { font-weight: bold; color: #e53935; font-size: 1.15rem; }
+
+/* 1. MODO AHORCADO */
+.hint { font-size: 1.1rem; font-style: italic; background: #111; padding: 12px; border-radius: 5px; margin-bottom: 20px; border-left: 3px solid #666; }
 .word-display { font-size: 2.2rem; letter-spacing: 12px; margin: 25px 0; font-weight: bold; min-height: 50px; word-break: break-word; }
-
 .keyboard { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 600px; margin: 0 auto 20px auto; }
-.keyboard button { width: 42px; height: 42px; font-size: 1.1rem; font-family: inherit; font-weight: bold; background-color: #222; color: white; border: 1px solid #555; border-radius: 4px; cursor: pointer; transition: 0.1s; }
-.keyboard button:hover:not(:disabled) { background-color: #d32f2f; border-color: white; transform: translateY(-2px); }
-.keyboard button:disabled { opacity: 0.25; cursor: not-allowed; background-color: #000; border-color: #222; }
+.keyboard button { width: 42px; height: 42px; font-size: 1.1rem; font-weight: bold; background: #222; color: white; border: 1px solid #555; border-radius: 4px; cursor: pointer; transition: 0.1s; }
+.keyboard button:hover:not(:disabled) { background: #d32f2f; border-color: white; transform: translateY(-2px); }
+.keyboard button:disabled { opacity: 0.25; background: #000; border-color: #222; cursor: not-allowed; }
 
-/* MODO ARCHIVOS (DBDLE 5 COLUMNAS) */
-.archive-dbdle-container { width: 100%; margin: 0 auto; }
-.archive-subtitle { color: #aaa; font-size: 1.05rem; margin-bottom: 20px; }
+/* 2. MODO DBDLE */
+.dbdle-input-wrapper { position: relative; max-width: 450px; margin: 0 auto 20px auto; }
+#dbdle-search { width: 100%; padding: 14px 20px; background: #0f0f0f; border: 2px solid #555; border-radius: 6px; color: #fff; font-size: 1.1rem; outline: none; text-align: center; }
+#dbdle-search:focus { border-color: #ffca28; }
 
-/* Buscador Flotante */
-.dbdle-input-wrapper { position: relative; max-width: 480px; margin: 0 auto 25px auto; display: flex; align-items: center; }
-#char-search-input { width: 100%; padding: 14px 40px 14px 18px; background-color: #0f0f0f; border: 2px solid #555; border-radius: 6px; color: #fff; font-size: 1.1rem; font-family: inherit; outline: none; box-shadow: 0 4px 20px rgba(0,0,0,0.8); transition: 0.3s; }
-#char-search-input:focus { border-color: #f57f17; box-shadow: 0 0 15px rgba(245, 127, 23, 0.4); }
-.input-arrow { position: absolute; right: 15px; color: #f57f17; font-size: 1.3rem; pointer-events: none; font-weight: bold; }
+.autocomplete-items { position: absolute; top: 100%; left: 0; right: 0; background: #181818; border: 1px solid #555; border-top: none; max-height: 220px; overflow-y: auto; z-index: 1000; text-align: left; }
+.autocomplete-item { padding: 8px 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; border-bottom: 1px solid #2b2b2b; }
+.autocomplete-item img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
+.autocomplete-item:hover { background: #333; }
 
-.autocomplete-items { position: absolute; top: 100%; left: 0; right: 0; background-color: #141414; border: 2px solid #f57f17; border-top: none; border-radius: 0 0 6px 6px; max-height: 260px; overflow-y: auto; z-index: 9999; box-shadow: 0 10px 30px rgba(0,0,0,0.95); text-align: left; }
-.autocomplete-item { padding: 10px 14px; cursor: pointer; color: #ddd; font-size: 1rem; border-bottom: 1px solid #222; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.autocomplete-item-left { display: flex; align-items: center; gap: 10px; }
-.autocomplete-item img { width: 32px; height: 32px; border-radius: 4px; object-fit: cover; border: 1px solid #555; }
-.autocomplete-item:hover { background-color: #2b2b2b; }
-
-.role-tag { font-size: 0.75rem; padding: 3px 6px; border-radius: 4px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
-.tag-killer { background-color: #b71c1c; color: white; }
-.tag-survivor { background-color: #1565c0; color: white; }
-
-.dbdle-legend { display: flex; justify-content: center; gap: 20px; font-size: 0.9rem; color: #aaa; margin-bottom: 20px; flex-wrap: wrap; }
+.dbdle-legend { display: flex; justify-content: center; gap: 20px; margin-bottom: 20px; color: #ccc; font-size: 0.9rem; }
 .dbdle-legend span { display: flex; align-items: center; gap: 6px; }
-.legend-box { width: 14px; height: 14px; display: inline-block; border-radius: 3px; }
-.legend-box.match { background-color: #2e7d32; }
-.legend-box.wrong { background-color: #b71c1c; }
-.legend-hint { font-weight: bold; color: #ffeb3b; font-size: 1.1rem; }
+.legend-box { width: 16px; height: 16px; border-radius: 3px; }
 
-/* Tabla 5 columnas con proporciones exactas */
-.dbdle-table { width: 100%; background: rgba(12, 12, 12, 0.9); border: 1px solid #333; border-radius: 8px; padding: 15px; overflow-x: auto; }
-.dbdle-header, .guess-row { display: grid; grid-template-columns: 2.2fr 1.1fr 1fr 1.2fr 0.9fr; gap: 6px; align-items: center; }
-.dbdle-header { padding-bottom: 10px; border-bottom: 2px solid #444; color: #888; font-weight: bold; font-size: 0.85rem; text-transform: uppercase; }
-.dbdle-header .col-name { text-align: left; padding-left: 8px; }
+/* CLASES PARA COLORES Y RESULTADOS DBDLE */
+.match { background-color: #2e7d32 !important; color: white; }
+.wrong { background-color: #b71c1c !important; color: white; }
+.almost { background-color: #f57c00 !important; color: white; } 
+.arrow-symbol { font-size: 1.4rem; font-weight: 900; line-height: 0.7; margin-top: 4px; color: #000; }
 
-.guesses-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; min-width: 560px; }
-.guess-row { animation: slideDown 0.3s ease forwards; }
-@keyframes slideDown { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: translateY(0); } }
+.dbdle-table { width: 100%; overflow-x: visible; padding-bottom: 10px; }
+.dbdle-header { color: #aaa; font-weight: bold; font-size: 0.80rem; text-transform: uppercase; border-bottom: 1px solid #444; padding-bottom: 8px; margin-bottom: 12px; }
 
-.guess-cell { color: white; padding: 8px 4px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; display: flex; justify-content: center; align-items: center; min-height: 48px; border: 2px solid #222; box-shadow: inset 0 0 12px rgba(0,0,0,0.6); text-shadow: 1px 1px 2px black; text-align: center; }
-.guess-cell.name-cell { justify-content: flex-start; gap: 8px; padding-left: 8px; text-align: left; background-color: #1c1c1c !important; border-color: #333 !important; font-size: 0.8rem; }
-.guess-cell.name-cell img { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; border: 1px solid #666; flex-shrink: 0; }
-.guess-cell.match { background: radial-gradient(circle, #2e7d32 0%, #1b5e20 100%); border-color: #4caf50; }
-.guess-cell.wrong { background: radial-gradient(circle, #b71c1c 0%, #7f0000 100%); border-color: #e53935; }
-.arrow-symbol { font-size: 1.15rem; font-weight: 900; margin-left: 4px; color: #ffeb3b; }
+/* GRIDS DBDLE (Adaptados al ancho completo de 1100px sin barras horizontales) */
+.killer-grid { display: grid; grid-template-columns: 1.6fr 0.9fr 0.9fr 1fr 1fr 1fr 1fr 0.9fr; gap: 5px; align-items: stretch; margin-bottom: 6px; width: 100%; min-width: 0; }
+.survivor-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1.1fr 0.9fr; gap: 6px; align-items: stretch; margin-bottom: 6px; width: 100%; min-width: 0; }
 
-/* GENERALES */
-.killer-img { max-width: 180px; max-height: 180px; object-fit: cover; border-radius: 8px; border: 2px solid #555; margin: 15px auto; display: block; box-shadow: 0 0 20px rgba(0,0,0,0.8); }
+.guess-cell { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 10px 4px; font-weight: bold; font-size: 0.85rem; text-align: center; border: 1px solid rgba(255,255,255,0.05); min-height: 64px; border-radius: 4px; word-break: break-word; }
+.name-cell { flex-direction: row; justify-content: flex-start; gap: 8px; background: #0a0a0a; border-color: #333; color: white; padding-left: 8px; text-align: left; font-size: 0.85rem; }
+.name-cell img { width: 40px; height: 40px; object-fit: cover; border: 1px solid #555; border-radius: 3px; flex-shrink: 0; }
 
-.action-buttons { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
-.btn-primary, .btn-secondary, .hatch-btn { padding: 12px 22px; font-size: 1.1rem; font-weight: bold; border-radius: 6px; cursor: pointer; border: none; font-family: inherit; transition: 0.2s; }
-.btn-primary { background-color: #d32f2f; color: white; }
-.btn-primary:hover { background-color: #f44336; transform: translateY(-2px); }
-.btn-secondary { background-color: #444; color: white; border: 1px solid #666; }
-.btn-secondary:hover { background-color: #666; transform: translateY(-2px); }
+/* 3. CATÁLOGO */
+.catalog-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+.tab-btn { padding: 10px 20px; background: #222; border: 1px solid #555; color: white; font-weight: bold; cursor: pointer; border-radius: 4px; transition: 0.2s; }
+.tab-btn:hover { background: #444; }
+#catalog-search-input { width: 100%; max-width: 400px; padding: 10px 15px; margin-bottom: 25px; background: #111; border: 1px solid #555; border-radius: 4px; color: white; outline: none; }
 
-.hatch-btn { background-color: #0288d1; color: white; margin: 15px auto; display: block; box-shadow: 0 0 15px rgba(2, 136, 209, 0.5); animation: pulseHatch 1.5s infinite; }
-@keyframes pulseHatch { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); background-color: #03a9f4; } }
+.grid-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; max-height: 500px; overflow-y: auto; padding-right: 5px; }
+.card { background: #141414; padding: 15px 10px; border-radius: 6px; border: 1px solid #2b2b2b; text-align: center; }
+.card img { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; border: 2px solid #555; margin-bottom: 10px; }
+.card h3 { font-size: 1rem; color: #fff; margin-bottom: 4px; }
+.card p { font-size: 0.8rem; color: #aaa; }
 
-.terror-radius-1 { animation: pulseSlow 1s infinite; border-color: #ff5252; }
-.terror-radius-2 { animation: pulseFast 0.4s infinite; border-color: #ff0000; box-shadow: 0 0 40px rgba(255, 0, 0, 0.6); }
-@keyframes pulseSlow { 50% { transform: scale(1.005); } }
-@keyframes pulseFast { 50% { transform: scale(1.015); } }
+/* 4. RULETA DE ASESINOS */
+.roulette-controls { display: flex; justify-content: center; gap: 10px; margin-bottom: 25px; }
+.spin-btn { background: #512da8; color: white; border: 2px solid #7e57c2; padding: 15px 30px; font-size: 1.4rem; font-weight: bold; border-radius: 8px; cursor: pointer; box-shadow: 0 0 20px rgba(81, 45, 168, 0.4); animation: pulseSpin 2s infinite; transition: 0.2s; }
+.spin-btn:hover { background: #651fff; transform: scale(1.05); }
 
-/* Modal */
+@keyframes pulseSpin { 50% { box-shadow: 0 0 35px rgba(126, 87, 194, 0.8); } }
+
+.roulette-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 25px; max-height: 450px; overflow-y: auto; padding: 10px; }
+.roulette-card { cursor: pointer; transition: 0.2s; text-align: center; width: 85px; }
+.roulette-card img { width: 75px; height: 75px; object-fit: cover; border-radius: 8px; border: 2px solid #7e57c2; transition: 0.3s; }
+.roulette-card h4 { font-size: 0.7rem; color: #fff; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.roulette-card.disabled img { filter: grayscale(100%) opacity(0.3); border-color: #222; }
+.roulette-card.disabled h4 { color: #555; text-decoration: line-through; }
+.roulette-card:hover { transform: scale(1.1); }
+
+/* GENERALES Y MODALES */
+.killer-img { max-width: 170px; max-height: 170px; object-fit: cover; border-radius: 8px; border: 2px solid #555; margin: 15px auto; display: block; }
+.btn-primary { padding: 10px 20px; background: #d32f2f; color: white; font-weight: bold; border: none; border-radius: 4px; cursor: pointer; margin-top: 15px; }
+
+.hatch-btn { background: #0288d1; color: white; padding: 12px 24px; font-weight: bold; border: none; border-radius: 4px; cursor: pointer; margin: 15px auto; display: block; animation: pulseHatch 1.5s infinite; }
+@keyframes pulseHatch { 50% { transform: scale(1.05); background: #03a9f4; } }
+
+.terror-radius-1 { animation: tSlow 1s infinite; border-color: #ff5252; }
+.terror-radius-2 { animation: tFast 0.4s infinite; border-color: #ff0000; box-shadow: 0 0 40px rgba(255,0,0,0.6); }
+@keyframes tSlow { 50% { transform: scale(1.005); } }
+@keyframes tFast { 50% { transform: scale(1.015); } }
+
 .modal { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.9); display: flex; justify-content: center; align-items: center; z-index: 3000; }
-.modal-content { background: #121212; border: 3px solid #d32f2f; padding: 40px; border-radius: 10px; max-width: 500px; width: 90%; box-shadow: 0 0 50px rgba(211,47,47,0.6); }
-#final-title { font-size: 2.2rem; margin-bottom: 15px; }
-#final-message { font-size: 1.1rem; color: #bbb; margin-bottom: 25px; }
-.final-score-text { font-size: 1.5rem; color: #ffca28; margin-bottom: 30px; }
+.modal-content { background: #141414; border: 2px solid #555; padding: 35px; border-radius: 8px; max-width: 450px; width: 90%; }
+
+/* =========================================
+    5. RULETA DE VENTAJAS Y COMODINES
+    ========================================= */
+.perks-pool-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 15px; max-height: 220px; overflow-y: auto; padding: 15px; background: #0a0a0a; border: 1px solid #333; border-radius: 8px; }
+.perk-tag { background: #004d40; color: white; padding: 8px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; cursor: pointer; transition: 0.2s; border: 1px solid #00bfa5; user-select: none; }
+.perk-tag.disabled { background: #222; color: #555; border-color: #333; text-decoration: line-through; }
+.perk-tag:hover { transform: scale(1.05); }
+.perk-tag.wildcard { background: #e65100; border-color: #ff9800; }
+.perk-tag.wildcard.disabled { background: #3e2723; border-color: #4e342e; color: #8d6e63; }
+
+.build-container { display: flex; justify-content: center; gap: 20px; margin-top: 40px; flex-wrap: wrap; padding: 20px; }
+.perk-slot { 
+    width: 130px; 
+    height: 130px; 
+    background: rgba(0, 0, 0, 0.7); 
+    border: 2px dashed #00bfa5; 
+    border-radius: 12px; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center; 
+    justify-content: center; 
+    padding: 10px; 
+    text-align: center; 
+    box-shadow: 0 0 15px rgba(0, 191, 165, 0.2);
+}
+.perk-slot img { width: 75px; height: 75px; object-fit: contain; margin-bottom: 10px; filter: drop-shadow(2px 2px 2px #000); }
+.perk-slot p { font-size: 0.85rem; color: #fff; font-weight: bold; margin: 0; line-height: 1.1; }
+.perk-slot .empty-text { color: #555; font-size: 1.2rem; font-weight: bold; }
+
+/* =========================================
+   EFECTOS DE ANIMACIÓN PARA RULETAS
+   ========================================= */
+
+/* Oculta los elementos antes de la animación */
+.hidden-perk {
+    opacity: 0;
+    transform: scale(0.3);
+}
+
+/* Efecto de aparición con rebote (pop-in) */
+.reveal-pop {
+    animation: popIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes popIn {
+    0% { 
+        opacity: 0; 
+        transform: scale(0.3) translateY(20px); 
+    }
+    100% { 
+        opacity: 1; 
+        transform: scale(1) translateY(0); 
+    }
+}
+
+/* Efecto tipo ruleta rápida para el Asesino */
+.killer-roll-animation {
+    animation: blurRoll 1.5s ease-out forwards;
+}
+
+@keyframes blurRoll {
+    0% { filter: blur(8px); transform: scale(0.9); opacity: 0.5; }
+    80% { filter: blur(2px); transform: scale(1.05); opacity: 0.9; }
+    100% { filter: blur(0); transform: scale(1); opacity: 1; }
+}

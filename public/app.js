@@ -1,65 +1,96 @@
-// --- VARIABLES GLOBALES ---
-let currentMode = ""; 
-let currentCharacterData = null; 
+// --- VARIABLES GLOBALES DE DATOS ---
+let killersList = [];
+let survivorsList = [];
+let fullRoster = [];
+let perksList = [];
+
+// --- VARIABLES DE ESTADO DE JUEGO ---
+let activeAppMode = ""; 
+let activeSubMode = ""; 
+
+let targetCharacter = null;
 let guessedLetters = [];
 let mistakes = 0;
 const maxMistakes = 6;
-let currentRunScore = 0; 
+let currentRunScore = 0;
 let totalLives = 3;
-let availableCharacters = []; 
-let fullRoster = []; 
 
-// Persistencia
+// Persistencia de usuario (Corregida)
 let totalBloodpoints = parseInt(localStorage.getItem('totalBP')) || 0;
-let perks = { djv: false, bbq: false, dh: false };
+let storePerks = JSON.parse(localStorage.getItem('storePerks')) || { djv: false, bbq: false, dh: false };
 
 const rituals = [
     { id: 'perfect', desc: "Adivina un personaje con 0 errores (+5000 PB)", reward: 5000 },
-    { id: 'clutch', desc: "Gana una ronda teniendo 5 errores acumulados (+4000 PB)", reward: 4000 },
+    { id: 'clutch', desc: "Gana una ronda en estado crítico (5 errores) (+4000 PB)", reward: 4000 },
     { id: 'hatch', desc: "Escapa por la trampilla (+10000 PB)", reward: 10000 }
 ];
 let activeRitual = JSON.parse(localStorage.getItem('ritual')) || rituals[Math.floor(Math.random() * rituals.length)];
 
-// --- SISTEMA DE AUDIO GLOBALES ---
+// --- SISTEMA DE AUDIO ---
 let isMuted = false;
 const bgMusic = new Audio('audio/theme.mp3'); bgMusic.loop = true; bgMusic.volume = 0.3;
 const heartbeatAudio = new Audio('audio/heartbeat.mp3'); heartbeatAudio.loop = true;
 const hitSound = new Audio('audio/hit.mp3');
 const hatchSound = new Audio('audio/hatch.mp3');
 
+// Función centralizada para efectos de sonido (evita lag)
+function playAudioEffect(soundObj, volume = 1.0) {
+    if (isMuted) return;
+    const soundClone = soundObj.cloneNode();
+    soundClone.volume = volume;
+    soundClone.play().catch(() => {});
+}
+
 window.toggleMute = function() {
     isMuted = !isMuted;
     bgMusic.muted = isMuted; heartbeatAudio.muted = isMuted; hitSound.muted = isMuted; hatchSound.muted = isMuted;
     const muteBtn = document.getElementById('mute-btn');
     if(isMuted) { muteBtn.innerText = "🔇 Sonido: OFF"; muteBtn.classList.add('muted'); } 
-    else { muteBtn.innerText = "🔊 Sonido: ON"; muteBtn.classList.remove('muted'); if(currentMode !== "") bgMusic.play().catch(e=>{}); }
+    else { muteBtn.innerText = "🔊 Sonido: ON"; muteBtn.classList.remove('muted'); if(activeAppMode !== "") bgMusic.play().catch(e=>{}); }
 }
 
-// Referencias del DOM
-const mainMenu = document.getElementById('main-menu');
-const gameArea = document.getElementById('game-area');
-const scoreDisplay = document.getElementById('score');
-const livesLeftDisplay = document.getElementById('lives-left');
-const gameTitle = document.getElementById('game-title');
-const mistakesLeft = document.getElementById('mistakes-left');
-const killerImage = document.getElementById('killer-image');
-const restartBtn = document.getElementById('restart-btn');
-const menuBtn = document.getElementById('menu-btn');
-const hatchBtn = document.getElementById('hatch-btn');
+// Función de precarga de imágenes en caché
+function preloadPerkImages() {
+    perksList.forEach(perk => {
+        if (perk.image) {
+            const img = new Image();
+            img.src = perk.image;
+        }
+    });
+}
 
-// Modo Clásico UI
-const wordDisplay = document.getElementById('word-display');
-const keyboard = document.getElementById('keyboard');
+// --- INICIALIZADOR ---
+async function init() {
+    try {
+        const kRes = await fetch('/api/killers');
+        const sRes = await fetch('/api/survivors');
+        const pRes = await fetch('/api/perks');
+        
+        const rawK = await kRes.json();
+        const rawS = await sRes.json();
+        perksList = await pRes.json();
 
-// Modo Archivos UI
-const archiveUi = document.getElementById('archive-ui');
-const searchInput = document.getElementById('char-search-input');
-const autocompleteList = document.getElementById('autocomplete-list');
-const guessesGrid = document.getElementById('guesses-grid');
+        killersList = rawK.map(k => ({...k, rol: 'Asesino'}));
+        survivorsList = rawS.map(s => ({...s, rol: 'Superviviente'}));
+        fullRoster = [...killersList, ...survivorsList];
 
-function updateMenu() {
+        // Sincronizar estado visual de ventajas compradas
+        Object.keys(storePerks).forEach(pId => {
+            const btn = document.getElementById(`btn-${pId}`);
+            if (btn && storePerks[pId]) btn.classList.add('active');
+        });
+
+        preloadPerkImages();
+        updateMenuHub();
+    } catch (e) {
+        document.getElementById('ritual-desc').innerText = "Error al conectar con los servidores de la Entidad.";
+    }
+}
+
+function updateMenuHub() {
     document.getElementById('total-bp').innerText = totalBloodpoints;
     localStorage.setItem('totalBP', totalBloodpoints);
+    localStorage.setItem('storePerks', JSON.stringify(storePerks));
     
     let rankText = "Ceniza IV"; let rankColor = "#8d6e63";
     if(totalBloodpoints > 100000) { rankText = "Iridiscente I"; rankColor = "#ff0033"; }
@@ -75,303 +106,653 @@ function updateMenu() {
 
 window.buyPerk = function(perkId, cost) {
     const perkMsg = document.getElementById('perk-msg');
-    if (perks[perkId]) { perkMsg.innerText = "Ya la tienes equipada."; return; }
+    if (storePerks[perkId]) { perkMsg.innerText = "Ya posees esta ventaja."; return; }
     if (totalBloodpoints >= cost) {
-        totalBloodpoints -= cost; perks[perkId] = true;
+        totalBloodpoints -= cost; storePerks[perkId] = true;
         document.getElementById(`btn-${perkId}`).classList.add('active');
-        perkMsg.innerText = "¡Ventaja equipada!"; updateMenu();
-    } else { perkMsg.innerText = "Puntos insuficientes."; }
+        perkMsg.innerText = "¡Ventaja equipada!"; updateMenuHub();
+    } else { perkMsg.innerText = "Puntos de Sangre insuficientes."; }
 }
 
-updateMenu();
+function returnToHub() {
+    activeAppMode = "";
+    heartbeatAudio.pause(); bgMusic.pause();
+    document.getElementById('game-area').classList.add('hidden');
+    document.getElementById('final-game-over-modal').classList.add('hidden');
+    document.getElementById('victory-modal').classList.add('hidden');
+    document.getElementById('roulette-modal').classList.add('hidden');
+    document.getElementById('main-menu').classList.remove('hidden');
+    updateMenuHub();
+}
 
-async function startGameMode(mode) {
-    currentMode = mode; currentRunScore = 0; totalLives = 3; 
-    scoreDisplay.innerText = currentRunScore; livesLeftDisplay.innerText = totalLives;
+function normalizeStr(str) { 
+    return str.replace(/[ÁÀÄÂ]/g, 'A').replace(/[ÉÈËÊ]/g, 'E').replace(/[ÍÌÏÎ]/g, 'I').replace(/[ÓÒÖÔ]/g, 'O').replace(/[ÚÙÜÛ]/g, 'U'); 
+}
+
+// =========================================================================
+//                         1. MODO AHORCADO CLÁSICO
+// =========================================================================
+let availableHangmanRoster = [];
+
+function launchHangman(subMode) {
+    activeAppMode = "hangman"; activeSubMode = subMode;
+    currentRunScore = 0; totalLives = 3;
     
-    if(mode === 'archive') {
-        gameTitle.innerText = "ARCHIVOS DEL ENTE"; gameTitle.style.color = "#f57f17";
+    availableHangmanRoster = (subMode === 'killer') ? [...killersList] : (subMode === 'survivor') ? [...survivorsList] : [...fullRoster];
+    
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('game-area').classList.remove('hidden');
+    document.getElementById('game-stats-header').classList.remove('hidden');
+    
+    document.getElementById('classic-hangman-ui').classList.remove('hidden');
+    document.getElementById('archive-ui').classList.add('hidden');
+    document.getElementById('catalog-view').classList.add('hidden');
+    document.getElementById('roulette-view').classList.add('hidden');
+    document.getElementById('perk-roulette-view').classList.add('hidden');
+
+    let titleText = (subMode === 'killer') ? "AHORCADO: ASESINOS" : (subMode === 'survivor') ? "AHORCADO: SUPERVIVIENTES" : "AHORCADO: TODO EL REINO";
+    document.getElementById('game-area-title').innerText = titleText;
+    if(!isMuted) bgMusic.play().catch(e=>{});
+
+    nextHangmanRound();
+}
+
+function nextHangmanRound() {
+    if (availableHangmanRoster.length === 0) {
+        availableHangmanRoster = (activeSubMode === 'killer') ? [...killersList] : (activeSubMode === 'survivor') ? [...survivorsList] : [...fullRoster];
+    }
+    const idx = Math.floor(Math.random() * availableHangmanRoster.length);
+    targetCharacter = availableHangmanRoster.splice(idx, 1)[0];
+
+    guessedLetters = []; mistakes = 0; 
+    document.getElementById('mistakes-left').innerText = maxMistakes;
+    document.getElementById('score').innerText = currentRunScore;
+    document.getElementById('lives-left').innerText = totalLives;
+    
+    const gameAreaDOM = document.getElementById('game-area');
+    gameAreaDOM.classList.remove('terror-radius-1', 'terror-radius-2');
+    document.getElementById('hatch-btn').classList.add('hidden');
+    document.getElementById('restart-btn').classList.add('hidden');
+    document.getElementById('killer-image').classList.add('hidden');
+    heartbeatAudio.pause();
+
+    document.getElementById('hint').innerText = `Pista: "${targetCharacter.hint}"`;
+
+    if (storePerks.djv) {
+        let clean = targetCharacter.name.split(' ').join('');
+        let f = normalizeStr(clean[0]); let l = normalizeStr(clean[clean.length - 1]);
+        if(!guessedLetters.includes(f)) guessedLetters.push(f);
+        if(!guessedLetters.includes(l)) guessedLetters.push(l);
+        storePerks.djv = false; document.getElementById('btn-djv').classList.remove('active'); updateMenuHub();
+    }
+
+    renderHangmanWord(); renderHangmanKeyboard();
+}
+
+function renderHangmanWord() {
+    const disp = targetCharacter.name.split('').map(l => {
+        if (l === " ") return " ";
+        return guessedLetters.includes(normalizeStr(l)) ? l : "_";
+    }).join('');
+    document.getElementById('word-display').innerText = disp; 
+    if (!disp.includes("_")) evalHangmanWinLose(true);
+}
+
+function handleHangmanLetter(letter) {
+    if (guessedLetters.includes(letter)) return;
+    guessedLetters.push(letter); document.getElementById(`key-${letter}`).disabled = true;
+    
+    if (normalizeStr(targetCharacter.name).includes(letter)) renderHangmanWord();
+    else {
+        mistakes++; playAudioEffect(hitSound);
+        if (mistakes >= maxMistakes && storePerks.dh) {
+            mistakes--; storePerks.dh = false; document.getElementById('btn-dh').classList.remove('active'); updateMenuHub();
+            alert("¡FAJADOR activado! Has evadido el golpe fatal de la Entidad.");
+            let missing = targetCharacter.name.split('').filter(char => char !== ' ' && !guessedLetters.includes(normalizeStr(char)));
+            if(missing.length > 0) guessedLetters.push(normalizeStr(missing[0]));
+            renderHangmanWord(); renderHangmanKeyboard(); 
+        }
+        document.getElementById('mistakes-left').innerText = maxMistakes - mistakes; updateTerrorAudio();
+        if (mistakes >= maxMistakes) evalHangmanWinLose(false);
+    }
+}
+
+function renderHangmanKeyboard() {
+    const kb = document.getElementById('keyboard'); kb.innerHTML = "";
+    "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ".split('').forEach(l => {
+        const b = document.createElement('button'); b.id = `key-${l}`; b.innerText = l;
+        if(guessedLetters.includes(l)) b.disabled = true;
+        b.onclick = () => handleHangmanLetter(l); kb.appendChild(b);
+    });
+}
+
+function updateTerrorAudio() {
+    const ga = document.getElementById('game-area'); ga.classList.remove('terror-radius-1', 'terror-radius-2');
+    if (mistakes <= 2) heartbeatAudio.pause();
+    else if (mistakes === 3 || mistakes === 4) {
+        ga.classList.add('terror-radius-1');
+        if(!isMuted) { heartbeatAudio.playbackRate = 1.0; heartbeatAudio.volume = 0.5; heartbeatAudio.play().catch(e=>{}); }
+    } else if (mistakes === 5) {
+        ga.classList.add('terror-radius-2');
+        if(!isMuted) { heartbeatAudio.playbackRate = 1.5; heartbeatAudio.volume = 1.0; }
+        if (totalLives === 1) document.getElementById('hatch-btn').classList.remove('hidden');
+    }
+}
+
+document.getElementById('hatch-btn').onclick = () => {
+    document.getElementById('hatch-btn').classList.add('hidden'); heartbeatAudio.pause();
+    document.getElementById('game-area').classList.remove('terror-radius-1', 'terror-radius-2');
+    if (Math.random() <= 0.3) {
+        if(!isMuted) hatchSound.play().catch(e=>{});
+        document.getElementById('word-display').innerHTML = `<h2 style='color:#4fc3f7;'>¡ESCAPASTE POR LA TRAMPILLA!</h2>`;
+        checkRitualCompleted('hatch');
+        showHangmanReveal();
+    } else { alert("La Entidad cerró la trampilla."); mistakes = 6; evalHangmanWinLose(false); }
+};
+
+function evalHangmanWinLose(isWin) {
+    document.getElementById('game-area').classList.remove('terror-radius-1', 'terror-radius-2');
+    document.getElementById('hatch-btn').classList.add('hidden'); document.getElementById('keyboard').innerHTML = "";
+    heartbeatAudio.pause(); showHangmanReveal();
+
+    const wDisp = document.getElementById('word-display');
+    if (isWin) {
+        let p = 1000 + ((maxMistakes - mistakes) * 500);
+        if (storePerks.bbq && mistakes < 3) { p = Math.floor(p * 1.5); storePerks.bbq = false; document.getElementById('btn-bbq').classList.remove('active'); updateMenuHub(); }
+        currentRunScore += p; totalBloodpoints += p; document.getElementById('score').innerText = currentRunScore;
+        wDisp.innerHTML = `<h2 style='color:#4caf50;'>¡Sujeto resuelto! (+${p} PB)</h2>`;
+        if(mistakes === 0) checkRitualCompleted('perfect'); if(mistakes === 5) checkRitualCompleted('clutch');
     } else {
-        gameTitle.innerText = "ADIVINA EL PERSONAJE"; gameTitle.style.color = "#d32f2f";
+        totalLives--; document.getElementById('lives-left').innerText = totalLives;
+        wDisp.innerHTML = `<h2 style='color:#d32f2f;'>Era: ${targetCharacter.name}</h2>`;
+        if (totalLives <= 0) {
+            setTimeout(() => {
+                document.getElementById('final-score').innerText = currentRunScore;
+                document.getElementById('final-game-over-modal').classList.remove('hidden');
+                bgMusic.pause();
+            }, 1200);
+            return;
+        }
+    }
+}
+
+function showHangmanReveal() {
+    const kImg = document.getElementById('killer-image');
+    kImg.src = targetCharacter.image; kImg.classList.remove('hidden');
+    document.getElementById('restart-btn').classList.remove('hidden');
+}
+
+// =========================================================================
+//                         2. MODO DEDUCCIÓN: DBDLE
+// =========================================================================
+let currentDbdlePool = [];
+
+function launchDbdle(subMode) {
+    activeAppMode = "dbdle"; activeSubMode = subMode;
+    currentRunScore = 0; totalLives = 3; mistakes = 0;
+    
+    currentDbdlePool = (subMode === 'killer') ? killersList : survivorsList;
+    targetCharacter = currentDbdlePool[Math.floor(Math.random() * currentDbdlePool.length)];
+    
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('game-area').classList.remove('hidden');
+    document.getElementById('game-stats-header').classList.remove('hidden');
+    
+    document.getElementById('archive-ui').classList.remove('hidden');
+    document.getElementById('classic-hangman-ui').classList.add('hidden');
+    document.getElementById('catalog-view').classList.add('hidden');
+    document.getElementById('roulette-view').classList.add('hidden');
+    document.getElementById('perk-roulette-view').classList.add('hidden');
+
+    document.getElementById('game-area-title').innerText = (subMode === 'killer') ? "DBDLE: ADIVINAR ASESINO" : "DBDLE: ADIVINAR SUPERVIVIENTE";
+    document.getElementById('score').innerText = currentRunScore;
+    document.getElementById('lives-left').innerText = totalLives;
+    document.getElementById('mistakes-left').innerText = maxMistakes;
+
+    document.getElementById('guesses-grid').innerHTML = '';
+    const inputDOM = document.getElementById('dbdle-search');
+    inputDOM.value = ''; inputDOM.disabled = false; inputDOM.placeholder = "Escribe el nombre aquí...";
+    document.getElementById('autocomplete-list').classList.add('hidden');
+
+    const headerDOM = document.getElementById('dbdle-dynamic-header');
+    if (subMode === 'killer') {
+        headerDOM.className = "dbdle-header killer-grid";
+        headerDOM.innerHTML = `<div>Asesino</div> <div>Género</div> <div>Radio de Terror</div> <div>Velocidad</div> <div>Tipo de Campo</div> <div>Altura</div> <div>Origen</div> <div>Fecha</div>`;
+    } else {
+        headerDOM.className = "dbdle-header survivor-grid";
+        headerDOM.innerHTML = `<div>Sujeto</div> <div>Rol</div> <div>Género</div> <div>Velocidad</div> <div>Fecha</div>`;
     }
 
     if(!isMuted) bgMusic.play().catch(e=>{});
-    mainMenu.classList.add('hidden'); gameArea.classList.remove('hidden');
-    
-    await fetchAllCharacters();
-    nextRound();
 }
 
-async function fetchAllCharacters() {
-    try {
-        // Descargamos ambas bases de datos por separado para inyectarles su Rol automáticamente
-        const kRes = await fetch('/api/killers');
-        const kData = await kRes.json();
-        kData.forEach(item => item.rol = "Asesino");
+const dbdleSearchInput = document.getElementById('dbdle-search');
+const autocompleteDOM = document.getElementById('autocomplete-list');
 
-        const sRes = await fetch('/api/survivors');
-        const sData = await sRes.json();
-        sData.forEach(item => item.rol = "Superviviente");
-
-        const allCombined = [...kData, ...sData];
-
-        if (currentMode === 'killer') availableCharacters = [...kData];
-        else if (currentMode === 'survivor') availableCharacters = [...sData];
-        else availableCharacters = [...allCombined];
-        
-        // Llenamos el catálogo de búsqueda una sola vez
-        fullRoster = [...allCombined];
-        fullRoster.sort((a, b) => a.name.localeCompare(b.name));
-
-    } catch (error) {
-        document.getElementById('hint').innerText = "Error de conexión con la Entidad.";
-    }
-}
-
-function nextRound() {
-    if (availableCharacters.length === 0) {
-        document.getElementById('hint').innerText = "¡Has descubierto todos los secretos! Reiniciando la niebla...";
-        fetchAllCharacters().then(() => selectRandomCharacter());
-    } else { selectRandomCharacter(); }
-}
-
-function selectRandomCharacter() {
-    const randomIndex = Math.floor(Math.random() * availableCharacters.length);
-    currentCharacterData = availableCharacters.splice(randomIndex, 1)[0];
-    initGame();
-}
-
-function normalizeStr(str) { return str.replace(/[ÁÀÄÂ]/g, 'A').replace(/[ÉÈËÊ]/g, 'E').replace(/[ÍÌÏÎ]/g, 'I').replace(/[ÓÒÖÔ]/g, 'O').replace(/[ÚÙÜÛ]/g, 'U'); }
-
-function initGame() {
-    guessedLetters = []; mistakes = 0; mistakesLeft.innerText = maxMistakes;
-    scoreDisplay.innerText = currentRunScore; livesLeftDisplay.innerText = totalLives;
-    gameArea.classList.remove('terror-radius-1', 'terror-radius-2');
-    hatchBtn.classList.add('hidden'); restartBtn.classList.add('hidden'); menuBtn.classList.add('hidden'); killerImage.classList.add('hidden'); 
-    heartbeatAudio.pause(); heartbeatAudio.currentTime = 0;
-    
-    const classicContainer = document.getElementById('classic-hangman-ui');
-
-    if(currentMode === 'archive') {
-        classicContainer.classList.add('hidden');
-        archiveUi.classList.remove('hidden');
-        searchInput.value = ""; autocompleteList.innerHTML = ""; autocompleteList.classList.add('hidden'); guessesGrid.innerHTML = "";
-        searchInput.disabled = false;
-    } else {
-        archiveUi.classList.add('hidden'); 
-        classicContainer.classList.remove('hidden');
-        document.getElementById('hint').innerText = `Pista: "${currentCharacterData.hint}"`;
-        
-        if (perks.djv) {
-            let cleanName = currentCharacterData.name.split(' ').join('');
-            let first = normalizeStr(cleanName[0]); let last = normalizeStr(cleanName[cleanName.length - 1]);
-            if(!guessedLetters.includes(first)) guessedLetters.push(first);
-            if(!guessedLetters.includes(last)) guessedLetters.push(last);
-            perks.djv = false; document.getElementById('btn-djv').classList.remove('active');
-        }
-        renderWord(); renderKeyboard();
-    }
-}
-
-// --- LÓGICA DE AUTOCOMPLETADO Y EVALUACIÓN DBDLE ---
-searchInput.addEventListener('input', function() {
+dbdleSearchInput.addEventListener('input', function() {
     const val = this.value.trim().toLowerCase();
-    autocompleteList.innerHTML = "";
-    
-    if (!val) { autocompleteList.classList.add('hidden'); return; }
+    autocompleteDOM.innerHTML = '';
+    if (!val) { autocompleteDOM.classList.add('hidden'); return; }
 
-    const filtered = fullRoster.filter(c => c.name.toLowerCase().includes(val));
-    if (filtered.length === 0) { autocompleteList.classList.add('hidden'); return; }
+    const pool = (activeSubMode === 'killer') ? killersList : survivorsList;
+    const filtered = pool.filter(c => c.name.toLowerCase().includes(val));
+    if (filtered.length === 0) { autocompleteDOM.classList.add('hidden'); return; }
 
     filtered.forEach(item => {
-        const div = document.createElement('div');
-        div.className = "autocomplete-item";
-        
-        const badgeClass = item.rol === "Asesino" ? "tag-killer" : "tag-survivor";
-
-        div.innerHTML = `
-            <div class="autocomplete-item-left">
-                <img src="${item.image}" alt="">
-                <span>${item.name}</span>
-            </div>
-            <span class="role-tag ${badgeClass}">${item.rol}</span>
-        `;
-
-        div.addEventListener('click', () => {
-            searchInput.value = "";
-            autocompleteList.classList.add('hidden');
-            evaluateDbdleGuess(item);
-        });
-        autocompleteList.appendChild(div);
+        const d = document.createElement('div'); d.className = "autocomplete-item";
+        d.innerHTML = `<img src="${item.image}"> <span style="font-weight:bold;">${item.name}</span>`;
+        d.onclick = () => { dbdleSearchInput.value = ''; autocompleteDOM.classList.add('hidden'); evaluateDbdleGuess(item); };
+        autocompleteDOM.appendChild(d);
     });
-    autocompleteList.classList.remove('hidden');
+    autocompleteDOM.classList.remove('hidden');
 });
 
-document.addEventListener('click', e => { if (e.target !== searchInput) autocompleteList.classList.add('hidden'); });
+// Bug Fix: Clic fuera del buscador
+document.addEventListener('click', e => { 
+    if(e.target !== dbdleSearchInput && !autocompleteDOM.contains(e.target)) {
+        autocompleteDOM.classList.add('hidden'); 
+    }
+});
 
-function evaluateDbdleGuess(guessedChar) {
-    const target = currentCharacterData;
-    const row = document.createElement('div');
-    row.className = 'guess-row';
+function evaluateDbdleGuess(guessed) {
+    const grid = document.getElementById('guesses-grid');
+    const row = document.createElement('div'); 
 
-    // 1. Nombre
-    const nameCell = document.createElement('div'); nameCell.className = 'guess-cell name-cell';
-    nameCell.innerHTML = `<img src="${guessedChar.image}" alt=""> <span>${guessedChar.name}</span>`;
-
-    // 2. Rol
-    const roleCell = document.createElement('div'); roleCell.className = 'guess-cell';
-    roleCell.innerText = guessedChar.rol || "Desconocido";
-    if (guessedChar.rol === target.rol) roleCell.classList.add('match'); else roleCell.classList.add('wrong');
-
-    // 3. Género
-    const genderCell = document.createElement('div'); genderCell.className = 'guess-cell';
-    genderCell.innerText = guessedChar.gender || "N/A";
-    if (guessedChar.gender === target.gender) genderCell.classList.add('match'); else genderCell.classList.add('wrong');
-
-    // 4. Velocidad
-    const speedCell = document.createElement('div'); speedCell.className = 'guess-cell';
-    speedCell.innerText = guessedChar.speed || "N/A";
-    if (guessedChar.speed === target.speed) speedCell.classList.add('match'); else speedCell.classList.add('wrong');
-
-    // 5. Año
-    const yearCell = document.createElement('div'); yearCell.className = 'guess-cell';
-    const gYear = parseInt(guessedChar.year) || 0; const tYear = parseInt(target.year) || 0;
+    const cName = `<div class="guess-cell name-cell"><img src="${guessed.image}"><span>${guessed.name}</span></div>`;
     
-    if (gYear === tYear) {
-        yearCell.innerText = guessedChar.year; yearCell.classList.add('match');
-    } else if (gYear < tYear) {
-        yearCell.innerHTML = `${guessedChar.year} <span class="arrow-symbol">↑</span>`; yearCell.classList.add('wrong');
+    const gY = parseInt(guessed.year) || 0; const tY = parseInt(targetCharacter.year) || 0;
+    let yHtml = ""; let isY = "wrong";
+    if(gY === tY) { isY = "match"; yHtml = guessed.year; } 
+    else if(gY < tY) { yHtml = `${guessed.year} <div class="arrow-symbol">↑</div>`; } 
+    else { yHtml = `${guessed.year} <div class="arrow-symbol">↓</div>`; }
+    const cYear = `<div class="guess-cell ${isY}">${yHtml}</div>`;
+
+    if (activeSubMode === 'killer') {
+        row.className = 'guess-row killer-grid';
+        const isGen = (guessed.gender === targetCharacter.gender) ? 'match' : 'wrong';
+        const cGen = `<div class="guess-cell ${isGen}">${guessed.gender}</div>`;
+        
+        let isTR = 'wrong';
+        let trHtml = guessed.terrorRadius || 'N/A';
+        if (guessed.terrorRadius === targetCharacter.terrorRadius) {
+            isTR = 'match';
+        } else if (guessed.terrorRadius && targetCharacter.terrorRadius) {
+            let gNum = parseInt(guessed.terrorRadius);
+            let tNum = parseInt(targetCharacter.terrorRadius);
+            if (!isNaN(gNum) && !isNaN(tNum) && Math.abs(gNum - tNum) <= 8) {
+                isTR = 'almost';
+            }
+        }
+        const cTR = `<div class="guess-cell ${isTR}">${trHtml}</div>`;
+        
+        const isSpeed = (guessed.speed === targetCharacter.speed) ? 'match' : 'wrong';
+        const cSpeed = `<div class="guess-cell ${isSpeed}">${guessed.speed || 'N/A'}</div>`;
+        
+        const isAtk = (guessed.attackType === targetCharacter.attackType) ? 'match' : 'wrong';
+        const cAtk = `<div class="guess-cell ${isAtk}">${guessed.attackType || 'N/A'}</div>`;
+        
+        const isH = (guessed.height === targetCharacter.height) ? 'match' : 'wrong';
+        const cH = `<div class="guess-cell ${isH}">${guessed.height || 'N/A'}</div>`;
+        
+        const isOri = (guessed.origin === targetCharacter.origin) ? 'match' : 'wrong';
+        const cOri = `<div class="guess-cell ${isOri}">${guessed.origin || 'N/A'}</div>`;
+        
+        row.innerHTML = cName + cGen + cTR + cSpeed + cAtk + cH + cOri + cYear;
     } else {
-        yearCell.innerHTML = `${guessedChar.year} <span class="arrow-symbol">↓</span>`; yearCell.classList.add('wrong');
+        row.className = 'guess-row survivor-grid';
+        const isRol = (guessed.rol === targetCharacter.rol) ? 'match' : 'wrong';
+        const cRol = `<div class="guess-cell ${isRol}">${guessed.rol}</div>`;
+        const isGen = (guessed.gender === targetCharacter.gender) ? 'match' : 'wrong';
+        const cGen = `<div class="guess-cell ${isGen}">${guessed.gender || 'N/A'}</div>`;
+        const isSpeed = (guessed.speed === targetCharacter.speed) ? 'match' : 'wrong';
+        const cSpeed = `<div class="guess-cell ${isSpeed}">${guessed.speed || 'N/A'}</div>`;
+        
+        row.innerHTML = cName + cRol + cGen + cSpeed + cYear;
     }
 
-    row.appendChild(nameCell); 
-    row.appendChild(roleCell); 
-    row.appendChild(genderCell); 
-    row.appendChild(speedCell); 
-    row.appendChild(yearCell);
-    
-    guessesGrid.insertBefore(row, guessesGrid.firstChild); 
+    grid.insertBefore(row, grid.firstChild);
+    playAudioEffect(hitSound);
 
-    if(!isMuted) { hitSound.currentTime = 0; hitSound.play().catch(e=>{}); }
-
-    if (guessedChar.name === target.name) {
-        searchInput.disabled = true;
-        setTimeout(() => gameOver(true), 700);
+    if (guessed.name === targetCharacter.name) {
+        dbdleSearchInput.disabled = true; dbdleSearchInput.placeholder = "¡Adivinado!";
+        let pts = 2000 + ((maxMistakes - mistakes) * 500);
+        currentRunScore += pts; totalBloodpoints += pts; document.getElementById('score').innerText = currentRunScore;
+        
+        setTimeout(() => {
+            document.getElementById('victory-img').src = targetCharacter.image;
+            document.getElementById('victory-name').innerText = targetCharacter.name;
+            document.getElementById('victory-bp-text').innerText = `+${pts} Puntos de Sangre`;
+            document.getElementById('victory-modal').classList.remove('hidden');
+        }, 600);
     } else {
-        mistakes++; mistakesLeft.innerText = maxMistakes - mistakes; updateTerrorRadius();
-        if (mistakes >= maxMistakes) {
-            searchInput.disabled = true;
-            setTimeout(() => gameOver(false), 700);
+        mistakes++; document.getElementById('mistakes-left').innerText = maxMistakes - mistakes;
+        if(mistakes >= maxMistakes) {
+            dbdleSearchInput.disabled = true; dbdleSearchInput.placeholder = `Fallaste. Era: ${targetCharacter.name}`;
+            totalLives--; document.getElementById('lives-left').innerText = totalLives;
+            if(totalLives <= 0) {
+                setTimeout(() => {
+                    document.getElementById('final-score').innerText = currentRunScore;
+                    document.getElementById('final-game-over-modal').classList.remove('hidden');
+                }, 1000);
+            }
         }
     }
 }
 
-// --- LÓGICA DE AHORCADO CLÁSICO ---
-function renderWord() {
-    const displayWord = currentCharacterData.name.split('').map(letter => {
-        if (letter === " ") return " ";
-        return guessedLetters.includes(normalizeStr(letter)) ? letter : "_";
-    }).join('');
-    wordDisplay.innerText = displayWord; if (!displayWord.includes("_")) gameOver(true);
+window.restartDbdleSameMode = function() {
+    document.getElementById('victory-modal').classList.add('hidden');
+    launchDbdle(activeSubMode);
 }
 
-function handleGuess(letter) {
-    if (guessedLetters.includes(letter)) return;
-    guessedLetters.push(letter); document.getElementById(`key-${letter}`).disabled = true;
-    if (normalizeStr(currentCharacterData.name).includes(letter)) renderWord();
-    else {
-        mistakes++; if(!isMuted) { hitSound.currentTime = 0; hitSound.play().catch(e=>{}); }
-        if (mistakes >= maxMistakes && perks.dh && currentMode !== 'archive') {
-            mistakes--; perks.dh = false; document.getElementById('btn-dh').classList.remove('active');
-            alert("¡FAJADOR activado! Has evadido el golpe fatal de la Entidad.");
-            let missing = currentCharacterData.name.split('').filter(l => l !== ' ' && !guessedLetters.includes(normalizeStr(l)));
-            if(missing.length > 0) guessedLetters.push(normalizeStr(missing[0]));
-            renderWord(); renderKeyboard(); 
-        }
-        mistakesLeft.innerText = maxMistakes - mistakes; updateTerrorRadius();
-        if (mistakes >= maxMistakes) gameOver(false);
-    }
+// =========================================================================
+//                         3. VISTA DE CATÁLOGO
+// =========================================================================
+function launchCatalog(initialRole) {
+    activeAppMode = "catalog"; activeSubMode = initialRole;
+    
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('game-area').classList.remove('hidden');
+    
+    document.getElementById('game-stats-header').classList.add('hidden'); 
+    document.getElementById('classic-hangman-ui').classList.add('hidden');
+    document.getElementById('archive-ui').classList.add('hidden');
+    document.getElementById('roulette-view').classList.add('hidden');
+    document.getElementById('perk-roulette-view').classList.add('hidden');
+    document.getElementById('catalog-view').classList.remove('hidden');
+
+    if(!isMuted) bgMusic.play().catch(e=>{});
+
+    renderCatalogGrid(initialRole);
 }
 
-function updateTerrorRadius() {
-    gameArea.classList.remove('terror-radius-1', 'terror-radius-2');
-    if (mistakes <= 2) { heartbeatAudio.pause(); } 
-    else if (mistakes === 3 || mistakes === 4) {
-        gameArea.classList.add('terror-radius-1');
-        if(!isMuted) { heartbeatAudio.playbackRate = 1.0; heartbeatAudio.volume = 0.5; heartbeatAudio.play().catch(e=>{}); }
-    } 
-    else if (mistakes === 5) {
-        gameArea.classList.add('terror-radius-2');
-        if(!isMuted) { heartbeatAudio.playbackRate = 1.5; heartbeatAudio.volume = 1.0; }
-        if (totalLives === 1) hatchBtn.classList.remove('hidden');
-    }
-}
-
-hatchBtn.onclick = () => {
-    hatchBtn.classList.add('hidden'); gameArea.classList.remove('terror-radius-1', 'terror-radius-2'); heartbeatAudio.pause();
-    if (Math.random() <= 0.3) {
-        if(!isMuted) hatchSound.play().catch(e=>{});
-        archiveUi.classList.add('hidden'); 
-        document.getElementById('classic-hangman-ui').classList.remove('hidden');
-        wordDisplay.innerHTML = `<h2 style='color: #4fc3f7;'>¡ESCAPASTE POR LA TRAMPILLA!</h2>`;
-        checkRitual('hatch'); scoreDisplay.innerText = currentRunScore;
-        killerImage.src = currentCharacterData.image; killerImage.classList.remove('hidden');
-        restartBtn.classList.remove('hidden'); menuBtn.classList.remove('hidden'); keyboard.innerHTML="";
-    } else { alert("La Entidad cerró la trampilla en tu cara."); mistakes = 6; gameOver(false); }
-};
-
-function checkRitual(type) {
-    if (activeRitual.id === type) {
-        alert(`¡RITUAL COMPLETADO! \n${activeRitual.desc}`); totalBloodpoints += activeRitual.reward;
-        activeRitual = rituals[Math.floor(Math.random() * rituals.length)]; updateMenu();
-    }
-}
-
-function renderKeyboard() {
-    keyboard.innerHTML = ""; const letters = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ".split('');
-    letters.forEach(letter => {
-        const btn = document.createElement('button'); btn.id = `key-${letter}`; btn.innerText = letter;
-        if(guessedLetters.includes(letter)) btn.disabled = true;
-        btn.addEventListener('click', () => handleGuess(letter)); keyboard.appendChild(btn);
+window.renderCatalogGrid = function(role, filterQuery = "") {
+    activeSubMode = role;
+    const grid = document.getElementById('catalog-grid'); grid.innerHTML = "";
+    const list = (role === 'killer') ? killersList : survivorsList;
+    
+    const filtered = list.filter(c => c.name.toLowerCase().includes(filterQuery.toLowerCase()));
+    
+    filtered.forEach(char => {
+        grid.innerHTML += `
+            <div class="card">
+                <img src="${char.image}" alt="${char.name}">
+                <h3>${char.name}</h3>
+                <p style="color:#ffca28; font-weight:bold; margin-bottom:4px;">${char.rol}</p>
+                <p>Velocidad: ${char.speed}</p>
+                <p>Año: ${char.year}</p>
+                <p style="font-size:0.75rem; color:#888; margin-top:6px;">"${char.gender}"</p>
+            </div>
+        `;
     });
 }
 
-function gameOver(isWin) {
-    gameArea.classList.remove('terror-radius-1', 'terror-radius-2');
-    hatchBtn.classList.add('hidden'); 
-    
-    const classicContainer = document.getElementById('classic-hangman-ui');
-    archiveUi.classList.add('hidden'); 
-    classicContainer.classList.remove('hidden');
-    
-    keyboard.innerHTML = ""; heartbeatAudio.pause();
-    killerImage.src = currentCharacterData.image; killerImage.classList.remove('hidden');
+window.filterCatalogLive = function() {
+    const q = document.getElementById('catalog-search-input').value;
+    renderCatalogGrid(activeSubMode, q);
+}
 
-    if (isWin) {
-        let pointsEarned = 1000 + ((maxMistakes - mistakes) * 500);
-        if(currentMode === 'archive') pointsEarned *= 2; 
-        if (perks.bbq && mistakes < 3) { pointsEarned = Math.floor(pointsEarned * 1.5); perks.bbq = false; document.getElementById('btn-bbq').classList.remove('active'); }
-        
-        currentRunScore += pointsEarned; totalBloodpoints += pointsEarned; updateMenu();
-        scoreDisplay.innerText = currentRunScore;
-        wordDisplay.innerHTML = `<h2 style='color: #4caf50;'>¡Prueba Superada! (+${pointsEarned} PB)</h2>`;
-        if (mistakes === 0) checkRitual('perfect'); if (mistakes === 5) checkRitual('clutch');
-    } else {
-        totalLives--; livesLeftDisplay.innerText = totalLives;
-        wordDisplay.innerHTML = `<h2 style='color: #d32f2f;'>Era: ${currentCharacterData.name} (${currentCharacterData.rol})</h2>`;
-        if (totalLives <= 0) { setTimeout(showFinalGameOver, 1500); return; }
+// =========================================================================
+//                  4. RULETA DE ASESINOS (CON GUARDADO)
+// =========================================================================
+let activeRoulettePool = null;
+
+function saveRouletteProgress() {
+    localStorage.setItem('savedKillerPool', JSON.stringify(activeRoulettePool));
+}
+
+function launchRoulette() {
+    activeAppMode = "roulette";
+    
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('game-area').classList.remove('hidden');
+    
+    document.getElementById('game-stats-header').classList.add('hidden');
+    document.getElementById('classic-hangman-ui').classList.add('hidden');
+    document.getElementById('archive-ui').classList.add('hidden');
+    document.getElementById('catalog-view').classList.add('hidden');
+    document.getElementById('perk-roulette-view').classList.add('hidden');
+    document.getElementById('roulette-view').classList.remove('hidden');
+
+    if(!isMuted) bgMusic.play().catch(e=>{});
+
+    if (activeRoulettePool === null) {
+        const savedData = localStorage.getItem('savedKillerPool');
+        if (savedData) {
+            activeRoulettePool = JSON.parse(savedData);
+        } else {
+            activeRoulettePool = killersList.map(k => k.name);
+        }
     }
-    restartBtn.classList.remove('hidden'); menuBtn.classList.remove('hidden');
+    renderRouletteGrid();
 }
 
-function showFinalGameOver() {
-    document.getElementById('final-score').innerText = currentRunScore;
-    document.getElementById('final-title').style.color = "#d32f2f";
-    document.getElementById('final-game-over-modal').classList.remove('hidden');
-    bgMusic.pause();
+function renderRouletteGrid() {
+    const grid = document.getElementById('roulette-grid');
+    grid.innerHTML = "";
+    
+    killersList.forEach(k => {
+        const isActive = activeRoulettePool.includes(k.name);
+        const disabledClass = isActive ? "" : "disabled";
+        
+        grid.innerHTML += `
+            <div class="roulette-card ${disabledClass}" onclick="toggleRouletteKiller('${k.name}')">
+                <img src="${k.image}" alt="${k.name}">
+                <h4>${k.name}</h4>
+            </div>
+        `;
+    });
+    document.getElementById('roulette-counter').innerText = `${activeRoulettePool.length} / ${killersList.length} Activos`;
 }
 
-restartBtn.addEventListener('click', nextRound);
-menuBtn.addEventListener('click', () => { gameArea.classList.add('hidden'); mainMenu.classList.remove('hidden'); availableCharacters = []; bgMusic.pause(); });
-document.getElementById('back-to-menu-btn').addEventListener('click', () => { document.getElementById('final-game-over-modal').classList.add('hidden'); gameArea.classList.add('hidden'); mainMenu.classList.remove('hidden'); availableCharacters = []; });
+window.toggleRouletteKiller = function(name) {
+    if (activeRoulettePool.includes(name)) {
+        activeRoulettePool = activeRoulettePool.filter(n => n !== name); 
+    } else {
+        activeRoulettePool.push(name); 
+    }
+    saveRouletteProgress();
+    renderRouletteGrid();
+}
+
+window.setAllRoulette = function(state) {
+    if (state) { activeRoulettePool = killersList.map(k => k.name); } 
+    else { activeRoulettePool = []; }
+    saveRouletteProgress();
+    renderRouletteGrid();
+}
+
+window.spinRoulette = function() {
+    if (activeRoulettePool.length === 0) {
+        alert("¡No hay asesinos habilitados en la ruleta! Habilita al menos uno haciendo clic en su retrato.");
+        return;
+    }
+    
+    playAudioEffect(hitSound);
+    
+    const randomIndex = Math.floor(Math.random() * activeRoulettePool.length);
+    const chosenName = activeRoulettePool[randomIndex];
+    const chosenKiller = killersList.find(k => k.name === chosenName);
+    
+    activeRoulettePool = activeRoulettePool.filter(n => n !== chosenName);
+    saveRouletteProgress();
+    renderRouletteGrid(); 
+    
+    const modalImg = document.getElementById('roulette-modal-img');
+    const modalName = document.getElementById('roulette-modal-name');
+    
+    modalImg.style.display = 'none'; 
+    modalImg.classList.remove('killer-roll-animation'); 
+    
+    modalName.innerHTML = `<div style="font-size: 1.6rem; color: #7e57c2; margin: 40px 0; animation: pulseSpin 1s infinite;">🕸️ Invocando Asesino...</div>`;
+    
+    document.getElementById('roulette-modal').classList.remove('hidden');
+    
+    setTimeout(() => {
+        modalImg.style.display = 'block'; 
+        modalImg.src = chosenKiller.image;
+        modalImg.alt = chosenKiller.name;
+        
+        modalName.innerHTML = chosenKiller.name;
+        modalImg.classList.add('killer-roll-animation');
+        
+        playAudioEffect(hitSound);
+    }, 1500);
+}
+
+// =========================================================================
+//            5. RULETA DE VENTAJAS Y COMODINES (CON GUARDADO)
+// =========================================================================
+let activePerksPool = null;
+
+function savePerksProgress() {
+    localStorage.setItem('savedPerksPool', JSON.stringify(activePerksPool));
+}
+
+window.launchPerkRoulette = function() {
+    activeAppMode = "perk-roulette";
+    
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('game-area').classList.remove('hidden');
+    
+    document.getElementById('game-stats-header').classList.add('hidden');
+    document.getElementById('classic-hangman-ui').classList.add('hidden');
+    document.getElementById('archive-ui').classList.add('hidden');
+    document.getElementById('catalog-view').classList.add('hidden');
+    document.getElementById('roulette-view').classList.add('hidden');
+    
+    document.getElementById('perk-roulette-view').classList.remove('hidden');
+    if(!isMuted) bgMusic.play().catch(e=>{});
+
+    if (activePerksPool === null) {
+        const savedPerks = localStorage.getItem('savedPerksPool');
+        if (savedPerks) {
+            activePerksPool = JSON.parse(savedPerks);
+            
+            // Re-inyectar comodines personalizados si existen en la memoria guardada
+            activePerksPool.forEach(pName => {
+                if (!perksList.find(p => p.name === pName)) {
+                    perksList.push({ name: pName, image: "", isWildcard: true });
+                }
+            });
+        } else if (perksList.length > 0) {
+            activePerksPool = perksList.map(p => p.name);
+        }
+    }
+    
+    for(let i=1; i<=4; i++) {
+        document.getElementById(`perk-slot-${i}`).innerHTML = `<p class="empty-text">?</p>`;
+    }
+
+    renderPerksPool();
+}
+
+function renderPerksPool() {
+    const grid = document.getElementById('perks-pool-grid');
+    grid.innerHTML = "";
+    
+    perksList.forEach(p => {
+        const isActive = activePerksPool.includes(p.name);
+        const disabledClass = isActive ? "" : "disabled";
+        const wildcardClass = p.isWildcard ? "wildcard" : "";
+        
+        grid.innerHTML += `
+            <div class="perk-tag ${disabledClass} ${wildcardClass}" onclick="togglePerk('${p.name}')">
+                ${p.name}
+            </div>
+        `;
+    });
+    document.getElementById('perks-counter').innerText = `${activePerksPool.length} / ${perksList.length} Activas`;
+}
+
+window.togglePerk = function(name) {
+    if (activePerksPool.includes(name)) {
+        activePerksPool = activePerksPool.filter(n => n !== name); 
+    } else {
+        activePerksPool.push(name); 
+    }
+    savePerksProgress();
+    renderPerksPool();
+}
+
+window.setAllPerks = function(state) {
+    if (state) { activePerksPool = perksList.map(p => p.name); } 
+    else { activePerksPool = []; }
+    savePerksProgress();
+    renderPerksPool();
+}
+
+window.addWildcardPerk = function() {
+    const input = document.getElementById('wildcard-input');
+    const customName = input.value.trim();
+    
+    if(!customName) return;
+    
+    if(perksList.find(p => p.name.toLowerCase() === customName.toLowerCase())) {
+        alert("¡Ese comodín o ventaja ya existe!");
+        return;
+    }
+    
+    perksList.push({
+        name: customName,
+        image: "", 
+        isWildcard: true
+    });
+    
+    activePerksPool.push(customName);
+    savePerksProgress();
+    
+    input.value = "";
+    renderPerksPool();
+}
+
+window.spinPerks = function() {
+    if(activePerksPool.length < 4) {
+        alert("La Entidad dice: ¡Necesitas tener al menos 4 ventajas o comodines activos para poder generar una build!");
+        return;
+    }
+    
+    playAudioEffect(hitSound);
+    
+    let shuffled = [...activePerksPool].sort(() => 0.5 - Math.random());
+    let selectedNames = shuffled.slice(0, 4);
+    
+    for(let i=0; i<4; i++) {
+        const slot = document.getElementById(`perk-slot-${i+1}`);
+        slot.innerHTML = `<p class="empty-text">?</p>`;
+    }
+
+    selectedNames.forEach((perkName, index) => {
+        setTimeout(() => {
+            const perkObj = perksList.find(p => p.name === perkName);
+            const slot = document.getElementById(`perk-slot-${index+1}`);
+            
+            let imgHtml = perkObj.image ? `<img src="${perkObj.image}" alt="${perkObj.name}">` : `<div style="height:75px; display:flex; align-items:center; justify-content:center; color:#ff9800; font-size:2.5rem; margin-bottom:10px;">⭐</div>`;
+            let nameColor = perkObj.isWildcard ? "#ff9800" : "#fff";
+            
+            slot.innerHTML = `
+                <div class="reveal-pop" style="display:flex; flex-direction:column; align-items:center;">
+                    ${imgHtml}
+                    <p style="color: ${nameColor};">${perkObj.name}</p>
+                </div>
+            `;
+
+            if (index > 0) { 
+                playAudioEffect(hitSound, 0.4);
+            }
+        }, index * 400); 
+    });
+}
+
+// =========================================================================
+
+function checkRitualCompleted(type) {
+    if (activeRitual.id === type) {
+        alert(`¡RITUAL COMPLETADO! \n${activeRitual.desc}`); 
+        totalBloodpoints += activeRitual.reward;
+        activeRitual = rituals[Math.floor(Math.random() * rituals.length)]; 
+        updateMenuHub();
+    }
+}
+
+// Arrancar
+init();

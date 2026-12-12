@@ -422,8 +422,6 @@ const survivors = [
         speed: "4.0 m/s",
         year: "2026",    
         gender: "Femenino",
-        
-        
     }
 ];
 
