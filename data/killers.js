@@ -326,6 +326,14 @@ const killers = [
         speed: "4.6 m/s (Kagune desatado: 5.2 m/s)",
         year: "2011 (Manga)",
         gender: "Masculino"
+    },
+    {
+        name: "Art el Payaso",
+        hint: "Un payaso silencioso y sádico que siembra el terror con su bocina y un arsenal improvisado.",
+        image: "img/killers/art.png",
+        speed: "4.6 m/s",
+        year: "2026", 
+        gender: "Hombre/Demonio",
     }
 ];
 

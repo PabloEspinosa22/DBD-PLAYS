@@ -414,6 +414,16 @@ const survivors = [
         speed: "4.0 m/s",
         year: "2020",
         gender: "Femenino"
+    },
+    {
+        name: "Sienna",
+        hint: "Joven valiente marcada por la pesadilla de Art el Payaso y unida al legado de su padre.",
+        image: "img/survivors/sienna.png",
+        speed: "4.0 m/s",
+        year: "2026",    
+        gender: "Femenino",
+        
+        
     }
 ];
 
